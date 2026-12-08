@@ -1,0 +1,20 @@
+{
+  "deployment": {
+    "enabled": true,
+    "providerName": "HonkIO",
+    "languages": ["javascript"],
+    "supportedEndpointRegions": ["global"],
+    "authentication": {
+      "mode": "apiKey",
+      "keyVaultSecretName": "honkio-api-key"
+    },
+    "routes": {
+      "global": {
+        "smsEndpoint": "https://api.honkio.ca/v1/codes",
+        "voiceEndpoint": "https://api.honkio.ca/v1/codes",
+        "timeoutMilliseconds": 1500,
+        "retryIntervalSeconds": 30
+      }
+    }
+  }
+}

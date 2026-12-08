@@ -7,7 +7,7 @@ $directory = Join-Path ([IO.Path]::GetTempPath()) "epp-provider-tests-$([Guid]::
 try {
     $assets = Join-Path $directory 'assets'
     New-Item -ItemType Directory -Path (Join-Path $assets 'providers') -Force | Out-Null
-    foreach ($file in @('catalog.json', 'telesign.json', 'soprano.json', 'infobip.json')) {
+    foreach ($file in @('catalog.json', 'telesign.json', 'soprano.json', 'infobip.json', 'honkio.json')) {
         Copy-Item -LiteralPath (Join-Path $setupDirectory 'providers' $file) -Destination (Join-Path $assets 'providers' $file)
     }
     & $module {
@@ -192,6 +192,12 @@ try {
             Get-EppLanguage -AssetDirectory $SetupDirectory -SourceRepository 'unit/epp-fork' -PackageReleaseTag 'epp-packages-42-1-javascript'
         } 'Could not resolve.*not found'
         function script:Invoke-RestMethod { throw 'Unexpected REST call (no network allowed).' }
+
+        $honkio = Get-EppProvider -AssetDirectory $SetupDirectory -Provider honkio -EndpointRegion global -NonInteractive
+        Assert ($honkio.Settings.EPP_PROVIDER_SMS_ENDPOINT -ceq 'https://api.honkio.ca/v1/codes' -and
+            $honkio.Settings.EPP_PROVIDER_NAME -ceq 'honkio' -and $honkio.Languages -ceq 'javascript' -and
+            $honkio.Settings.EPP_PROVIDER_AUTH_MODE -ceq 'apiKey' -and -not $honkio.Settings.ContainsKey('EPP_PROVIDER_TENANT_ID')) 'HonkIO is a JavaScript-only API-key provider on the global route.'
+        Assert-Throws { Get-EppProvider -AssetDirectory $SetupDirectory -Provider honkio -EndpointRegion eu -NonInteractive } 'does not support.*eu'
 
         foreach ($region in @('global', 'eu')) {
             $infobip = Get-EppProvider -AssetDirectory $SetupDirectory -Provider infobip -EndpointRegion $region -NonInteractive
