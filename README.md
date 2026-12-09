@@ -1,3 +1,8 @@
+> **This is HonkIO's fork** of Microsoft's External phone provider Azure Functions sample. It adds
+> HonkIO as an SMS provider for Microsoft Entra ID (Bring Your Own Telephony). To set it up with
+> HonkIO, follow [README-HONKIO.md](README-HONKIO.md) and the guide at
+> https://honkio.ca/docs/sms/entra-id. Microsoft's original README follows.
+
 # External phone provider Azure Functions sample
 
 This external phone provider (EPP) sample connects Microsoft Entra ID to a phone provider for
