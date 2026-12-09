@@ -163,8 +163,7 @@ test('201 with an unknown status, a missing status or malformed JSON is a 502', 
 
 for (const [code, http] of [
     ['OPT_OUT_BLOCKED', 451], ['NON_CANADIAN_NUMBER', 422], ['NOT_A_MOBILE_NUMBER', 422],
-    ['UNDELIVERABLE_NUMBER', 422], ['RESERVED_DESTINATION', 422], ['CODE_MESSAGE_INVALID', 422],
-    ['NO_SENDING_NUMBER', 422], ['SENDING_PAUSED', 403],
+    ['UNDELIVERABLE_NUMBER', 422], ['RESERVED_DESTINATION', 422], ['SENDING_PAUSED', 403],
     ['ALLOW_LIST_BLOCKED', 403], ['DENY_LIST_BLOCKED', 403],
 ]) {
     test(`refusal ${code} (HTTP ${http}) is a block, 422`, async () => {
@@ -187,6 +186,70 @@ test('an explicit block code wins over a 429 or 5xx status and logs provider_blo
         assert.equal(result.jsonBody.error, 'provider_blocked');
         assert.ok(records.some((r) => JSON.stringify(r).includes('provider_blocked')));
         assert.equal(records.some((r) => JSON.stringify(r).includes('provider_http_error')), false);
+    }
+});
+
+test('setup faults NO_SENDING_NUMBER and CODE_MESSAGE_INVALID are not blocks: 400 provider_http_error', async () => {
+    for (const code of ['NO_SENDING_NUMBER', 'CODE_MESSAGE_INVALID']) {
+        fetchMock.mock.mockImplementation(async () => reply(422, {
+            code, message: 'SECRET-DETAIL', statusCode: 422, details: {},
+        }));
+        const result = await invoke(await envelope());
+        assert.equal(result.status, 400, code);
+        assert.equal(result.jsonBody.error, 'provider_delivery_failed');
+        assert.equal(result.jsonBody.nonce, undefined);
+        const processed = records.find((r) => r.eventName === 'provider_response_processed');
+        assert.equal(processed.failureReason, 'provider_http_error', code);
+        assert.equal(processed.providerOutcome, 'Fail', code);
+        assert.equal(records.some((r) => JSON.stringify(r).includes('provider_blocked')), false, code);
+    }
+});
+
+test('CARRIER_TIMEOUT (HTTP 503, may have been sent) is a 504', async () => {
+    fetchMock.mock.mockImplementation(async () => reply(503, { code: 'CARRIER_TIMEOUT', statusCode: 503 }));
+    const result = await invoke(await envelope());
+    assert.equal(result.status, 504);
+    assert.equal(result.jsonBody.error, 'provider_delivery_failed');
+    const processed = records.find((r) => r.eventName === 'provider_response_processed');
+    assert.equal(processed.httpStatus, 504);
+    assert.equal(processed.providerHttpStatus, 503);
+    assert.equal(processed.failureReason, 'provider_http_error');
+});
+
+test('a 2xx with an accepted status but no usable id is a 502 missing_provider_message_id', async () => {
+    for (const payload of [{ status: 'SENT' }, { status: 'SENT', id: '' }, { status: 'SENT', id: '  ' },
+        { status: 'SENT', id: 42 }, { status: 'DELIVERED', mode: 'TEST', id: null }]) {
+        fetchMock.mock.mockImplementation(async () => reply(201, payload));
+        const result = await invoke(await envelope());
+        assert.equal(result.status, 502, JSON.stringify(payload));
+        assert.equal(result.jsonBody.nonce, undefined);
+        const processed = records.find((r) => r.eventName === 'provider_response_processed');
+        assert.equal(processed.failureReason, 'missing_provider_message_id');
+        assert.equal(processed.providerOutcome, 'Fail');
+    }
+});
+
+test('a live key reply logs the HonkIO status and the message id', async () => {
+    fetchMock.mock.mockImplementation(async () => reply(201, { id: 'code-1', status: 'SENT', mode: 'LIVE' }));
+    assert.equal((await invoke(await envelope())).status, 200);
+    const processed = records.find((r) => r.eventName === 'provider_response_processed');
+    assert.equal(processed.providerStatus, 'SENT');
+    assert.equal(processed.providerMessageId, 'code-1');
+    assert.equal(processed.failureReason, null);
+});
+
+test('a test key reply (mode TEST) is accepted but logged as providerStatus TEST_MODE', async () => {
+    for (const mode of ['TEST', 'test']) {
+        fetchMock.mock.mockImplementation(async () => reply(201, { id: 'code-2', status: 'DELIVERED', mode }));
+        const result = await invoke(await envelope());
+        assert.equal(result.status, 200, mode);
+        assert.equal(result.jsonBody.providerStatus, 'accepted');
+        assert.equal(result.jsonBody.nonce, baseDelivery.nonce);
+        const processed = records.find((r) => r.eventName === 'provider_response_processed');
+        assert.equal(processed.providerStatus, 'TEST_MODE', mode);
+        assert.equal(processed.providerOutcome, 'Continue');
+        assert.equal(processed.providerMessageId, 'code-2');
+        assert.equal(processed.httpStatus, 200);
     }
 });
 

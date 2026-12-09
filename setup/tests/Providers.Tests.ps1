@@ -197,6 +197,7 @@ try {
         Assert ($honkio.Settings.EPP_PROVIDER_SMS_ENDPOINT -ceq 'https://api.honkio.ca/v1/codes' -and
             $honkio.Settings.EPP_PROVIDER_NAME -ceq 'honkio' -and $honkio.Languages -ceq 'javascript' -and
             $honkio.Settings.EPP_PROVIDER_AUTH_MODE -ceq 'apiKey' -and -not $honkio.Settings.ContainsKey('EPP_PROVIDER_TENANT_ID')) 'HonkIO is a JavaScript-only API-key provider on the global route.'
+        Assert ($honkio.Settings.EPP_PROVIDER_TIMEOUT_MS -ceq '2000') 'HonkIO waits 2000 ms: headroom over its own 1.2 s budget, under the 2500 ms maximum.'
         Assert-Throws { Get-EppProvider -AssetDirectory $SetupDirectory -Provider honkio -EndpointRegion eu -NonInteractive } 'does not support.*eu'
 
         foreach ($region in @('global', 'eu')) {

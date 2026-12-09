@@ -12,7 +12,7 @@
       "global": {
         "smsEndpoint": "https://api.honkio.ca/v1/codes",
         "voiceEndpoint": "https://api.honkio.ca/v1/codes",
-        "timeoutMilliseconds": 1500,
+        "timeoutMilliseconds": 2000,
         "retryIntervalSeconds": 30
       }
     }
