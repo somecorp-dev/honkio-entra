@@ -14,7 +14,11 @@ const BLOCK_CODES = new Set([
     'CODE_MESSAGE_INVALID',
     'NO_SENDING_NUMBER',
     'SENDING_PAUSED',
+    'ALLOW_LIST_BLOCKED',
+    'DENY_LIST_BLOCKED',
 ]);
+// HonkIO refusal code that is carrier throttling (HTTP 503 from HonkIO): answered 429 like HTTP 429.
+const THROTTLE_CODE = 'CARRIER_THROTTLED';
 const LOCALE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/;
 
 const provider = Object.freeze({
@@ -56,18 +60,25 @@ const provider = Object.freeze({
             status = json.code;
             recognized = true;
         }
+        // Precedence on a non-2xx reply: an explicit block code wins over the HTTP status;
+        // CARRIER_THROTTLED is a throttle whatever the status.
+        const throttled = !response.ok && json?.code === THROTTLE_CODE;
+        const httpStatus = throttled ? 429 : undefined;
+        const failureReason = outcome === OUTCOME.BLOCK && !response.ok ? 'provider_blocked'
+            : classifyFailure({
+                providerHttpStatus: response.providerHttpStatus,
+                outcome,
+                statusRecognized: recognized,
+                validJson: response.validJson,
+            });
         return new ProviderResult({
             outcome,
             statusRecognized: recognized,
             providerHttpStatus: response.providerHttpStatus,
             providerMessageId: response.ok && typeof json?.id === 'string' ? json.id : null,
             providerStatusName: status,
-            failureReason: classifyFailure({
-                providerHttpStatus: response.providerHttpStatus,
-                outcome,
-                statusRecognized: recognized,
-                validJson: response.validJson,
-            }),
+            failureReason,
+            ...(httpStatus ? { httpStatus } : {}),
         });
     },
 });

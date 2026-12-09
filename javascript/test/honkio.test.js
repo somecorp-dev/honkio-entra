@@ -165,6 +165,7 @@ for (const [code, http] of [
     ['OPT_OUT_BLOCKED', 451], ['NON_CANADIAN_NUMBER', 422], ['NOT_A_MOBILE_NUMBER', 422],
     ['UNDELIVERABLE_NUMBER', 422], ['RESERVED_DESTINATION', 422], ['CODE_MESSAGE_INVALID', 422],
     ['NO_SENDING_NUMBER', 422], ['SENDING_PAUSED', 403],
+    ['ALLOW_LIST_BLOCKED', 403], ['DENY_LIST_BLOCKED', 403],
 ]) {
     test(`refusal ${code} (HTTP ${http}) is a block, 422`, async () => {
         fetchMock.mock.mockImplementation(async () => reply(http, {
@@ -177,6 +178,31 @@ for (const [code, http] of [
         assert.equal(result.jsonBody.nonce, undefined);
     });
 }
+
+test('an explicit block code wins over a 429 or 5xx status and logs provider_blocked', async () => {
+    for (const http of [429, 500, 502, 503]) {
+        fetchMock.mock.mockImplementation(async () => reply(http, { code: 'SENDING_PAUSED', statusCode: http }));
+        const result = await invoke(await envelope());
+        assert.equal(result.status, 422, `HTTP ${http}`);
+        assert.equal(result.jsonBody.error, 'provider_blocked');
+        assert.ok(records.some((r) => JSON.stringify(r).includes('provider_blocked')));
+        assert.equal(records.some((r) => JSON.stringify(r).includes('provider_http_error')), false);
+    }
+});
+
+test('CARRIER_THROTTLED (HTTP 503) is throttling, 429', async () => {
+    for (const http of [503, 429]) {
+        fetchMock.mock.mockImplementation(async () => reply(http, { code: 'CARRIER_THROTTLED', statusCode: http }));
+        assert.equal((await invoke(await envelope())).status, 429, `HTTP ${http}`);
+    }
+});
+
+test('success status is case-insensitive', async () => {
+    for (const status of ['sent', 'Queued', 'delivered']) {
+        fetchMock.mock.mockImplementation(async () => reply(201, { id: 'i', status }));
+        assert.equal((await invoke(await envelope())).status, 200, status);
+    }
+});
 
 test('429 is throttling', async () => {
     fetchMock.mock.mockImplementation(async () => reply(429, { code: 'RATE_LIMITED', statusCode: 429 }));

@@ -19,4 +19,4 @@ Run setup against this repository:
 
 Choose **HonkIO** as the provider and keep the JavaScript runtime.
 
-Full instructions, pricing and support: https://honkio.ca/docs
+Full instructions, pricing and support: https://honkio.ca/docs/sms/entra-id
